@@ -238,17 +238,3 @@ Because mocking `HttpClient` hides real HTTP bugs (malformed Basic Auth headers,
 → Hit a simulated `503` on page 2 (backed off `100 ms`), then hit a `429` on page 3 (obeyed `Retry-After: 1` = `1000 ms`), finished all 3 pages, and ended with **exactly 5 unique orders** in the warehouse.
 
 ---
-
-## 5. Quick Self-Check Before Day 2 (Interview Practice)
-
-Try answering these 5 questions in your own words:
-1. **Why do we retry `503` and `429`, but NOT `401`?**
-   *(Hint: transient vs. permanent failure; account lockouts / fast feedback.)*
-2. **How did we test a 3-second `Retry-After` delay without making our unit tests take 3+ seconds?**
-   *(Hint: `Sleeper` dependency injection.)*
-3. **Why does `WatermarkCursor` store `(updatedAt, orderId)` instead of just `updatedAt`?**
-   *(Hint: two orders updated in the same second.)*
-4. **What is the difference between an error caught by `OrderParser` vs. an error quarantined in SQL on Day 2?**
-   *(Hint: corrupt JSON/types vs. structurally valid JSON violating business rules like invalid status.)*
-5. **What is the time and space complexity of `deduplicatedById` in `SyncCoordinator`, and what breaks if a sync has 50 million orders?**
-   *(Hint: $O(N)$ time, $O(U)$ memory — if $U$ exceeds RAM, we'd stream pages directly into Snowflake `orders_landing` and deduplicate in SQL instead of buffering all pages in Java!)*
