@@ -1,12 +1,12 @@
 # Java REST Connector for Snowflake with AI-Assisted Incident Triage
 
-> **Status:** Phase 1 complete (Connector core, local fixture API, resilience, and 19 JUnit 5 tests). Snowflake SQL loading, run-status API, and AI-assisted incident triage are being built incrementally in subsequent milestones.
+> **Status:** Phases 1 & 2 complete (Connector core, local fixture API, resilience, SQL staging/quarantine/merge for H2 & Snowflake JDBC, commit-before-checkpoint replay safety, read-only `GET /runs/{runId}` endpoint, and 28 JUnit 5 tests). Performance benchmarking and AI-assisted incident triage follow in Phases 3–4.
 
-A modular Java 17 REST connector designed to extract paginated e-commerce order updates reliably, with isolated HTTP transport, typed Jackson JSON parsing, deduplication, and a pluggable warehouse loader interface.
+A modular Java 17 REST connector that extracts paginated e-commerce order updates reliably, validates and merges them into Snowflake (or local H2 SQL for fast tests) with replay-safe SQL semantics, and exposes run summaries via a read-only REST API.
 
 ---
 
-## Currently Implemented (Phase 1)
+## Currently Implemented (Phases 1 & 2)
 
 ```
 OrdersFixtureServer (HTTP Basic Auth + Fault Injection)
@@ -18,17 +18,21 @@ OrdersHttpClient      ── isolated HTTP transport (timeouts, bounded retries,
 OrderParser           ── isolated Jackson JSON binding to typed Java 17 records
         │
         ▼
-SyncCoordinator       ── multi-page pagination + orderId deduplication + composite cursor tracking
+SyncCoordinator       ── multi-page pagination + orderId deduplication + composite cursor + RunSummary audit
         │
         ▼
-WarehouseLoader       ── isolated persistence interface (currently backed by InMemoryWarehouseLoader)
+JdbcWarehouseLoader   ── SQL landing -> validation/quarantine -> replay-safe MERGE -> commit -> checkpoint
+        │                (works with both live Snowflake JDBC via env vars and local H2 in-memory SQL)
+        ▼
+RunStatusServer       ── read-only GET /runs/{runId} JSON endpoint backed by SYNC_RUNS
 ```
 
 - **Local Orders Fixture API (`OrdersFixtureServer`)**: HTTP Basic Auth, stable `(updatedAt, orderId)` sorting, cursor/page pagination, and programmable fault injection (`401`, `429` + `Retry-After`, `500`/`503`, slow response/timeout, malformed JSON, malformed record, empty page).
 - **Resilient HTTP Transport (`OrdersHttpClient`)**: Connect/request timeouts, bounded exponential backoff on `5xx`/timeouts, `Retry-After` compliance on `429`, and fail-fast `AuthenticationException` (0 retries) on `401`/`403`.
 - **Typed JSON Parsing (`OrderParser`)**: Jackson + `JavaTimeModule` binding to Java 17 `record`s (`OrdersPage`, `OrderRecord`, `WatermarkCursor`).
-- **Deduplicating Sync Orchestrator (`SyncCoordinator`)**: Paginates across pages, collapses duplicate `orderId` updates keeping the latest `(updatedAt, version)`, and tracks extraction/load metrics.
-- **Test Suite**: 19 JUnit 5 tests (`OrderParserTest`, `OrdersHttpClientTest`, `SyncCoordinatorTest`) verifying each layer in isolation and end-to-end recovery without duplicate loads.
+- **Replay-Safe SQL Warehouse Loader (`JdbcWarehouseLoader`)**: Lands rows tagged with `run_id` into `ORDERS_LANDING`, validates required fields & allowed statuses in SQL (`ORDERS_QUARANTINE`), executes replay-safe `MERGE INTO ORDERS_FINAL` by `(order_id, source_updated_at, source_version)`, and saves composite watermark `(updated_at, order_id)` to `SYNC_CHECKPOINTS` **only after** commit succeeds.
+- **Run Summary & Read-Only REST Endpoint (`RunStatusServer`)**: Persists `RunSummary` records (pages fetched, retries, accepted/rejected rows, extract/load ms, error classification) into `SYNC_RUNS` and exposes `GET /runs/{runId}` (`200 OK` / `404 Not Found` / `405` on writes).
+- **Test Suite**: 28 JUnit 5 tests (`OrderParserTest`, `OrdersHttpClientTest`, `SyncCoordinatorTest`, `JdbcWarehouseLoaderTest`, `RunStatusServerTest`).
 
 ---
 
@@ -112,24 +116,33 @@ curl -i -u "${ORDERS_API_USER}:${ORDERS_API_PASSWORD}" \
 
 ---
 
-## Running Tests & Demo
+## Running Tests & Demos
 
-Run the full JUnit 5 test suite (19 tests):
+Run the full JUnit 5 test suite (28 tests):
 
 ```bash
 mvn test
 ```
 
-Run the interactive Phase 1 demo (happy-path pagination, `401` fast-fail, and `503`/`429` retry recovery):
+Run the Phase 1 connector resilience demo:
 
 ```bash
 mvn compile exec:java -Dexec.mainClass=com.ordersync.Day1DemoMain
 ```
 
+Run the Phase 2 SQL staging/quarantine/replay & `GET /runs/{runId}` demo (uses local H2 by default, or live Snowflake automatically when `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, and `SNOWFLAKE_PASSWORD` are exported):
+
+```bash
+mvn compile exec:java -Dexec.mainClass=com.ordersync.Day2DemoMain
+```
+
+### Snowflake Setup
+Paste [`sql/snowflake_setup.sql`](sql/snowflake_setup.sql) into a Snowsight worksheet and run it once to create `COMPUTE_WH`, `ORDERS_DB.RAW`, and all 5 tables (`ORDERS_LANDING`, `ORDERS_QUARANTINE`, `ORDERS_FINAL`, `SYNC_CHECKPOINTS`, `SYNC_RUNS`).
+
 ---
 
 ## Project Roadmap
 - [x] **Phase 1 — Connector Core**: Local fixture API, isolated HTTP transport (`OrdersHttpClient`), Jackson record parser (`OrderParser`), `SyncCoordinator` deduplication, and 19 JUnit 5 tests.
-- [ ] **Phase 2 — Snowflake SQL Pipeline & Status API**: SQL landing/quarantine/merge (`H2WarehouseLoader` + `SnowflakeWarehouseLoader`), commit-before-checkpoint replay safety, and read-only `GET /runs/{runId}` endpoint.
+- [x] **Phase 2 — Snowflake SQL Pipeline & Status API**: SQL landing/quarantine/merge (`JdbcWarehouseLoader` supporting H2 & Snowflake JDBC), commit-before-checkpoint replay safety, read-only `GET /runs/{runId}` endpoint, and 9 additional JUnit 5 tests (28 total).
 - [ ] **Phase 3 — Performance & AI Incident Triage**: Per-row vs. batched write bottleneck benchmark + regression test, Gemini API incident triage on masked metadata, output validation, and rule-based fallback.
 - [ ] **Phase 4 — Evaluation & Demo**: 10-labeled-failure AI vs. rule-based evaluation, unsupported diagnosis analysis, end-to-end demo script, and architecture notes.

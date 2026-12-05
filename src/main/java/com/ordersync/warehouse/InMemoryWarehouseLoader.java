@@ -1,11 +1,13 @@
 package com.ordersync.warehouse;
 
 import com.ordersync.model.OrderRecord;
+import com.ordersync.model.RunSummary;
 import com.ordersync.model.WatermarkCursor;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,10 +15,10 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * In-memory {@link WarehouseLoader} used for isolated Day 1 connector tests.
- * Mimics Day 2's SQL validation, quarantine, idempotent merge, and post-commit checkpoint semantics.
+ * In-memory {@link WarehouseLoader} and {@link RunSummaryStore} used for isolated unit tests.
+ * Mimics SQL validation, quarantine, idempotent merge, and post-commit checkpoint semantics.
  */
-public class InMemoryWarehouseLoader implements WarehouseLoader {
+public class InMemoryWarehouseLoader implements WarehouseLoader, RunSummaryStore {
 
     private static final Set<String> ALLOWED_STATUSES = Set.of(
             "PENDING", "PAID", "SHIPPED", "DELIVERED", "CANCELLED"
@@ -24,6 +26,7 @@ public class InMemoryWarehouseLoader implements WarehouseLoader {
 
     private final Map<String, OrderRecord> finalOrders = new LinkedHashMap<>();
     private final List<OrderRecord> quarantinedOrders = new ArrayList<>();
+    private final Map<String, RunSummary> runSummaries = new LinkedHashMap<>();
     private WatermarkCursor checkpoint;
     private int totalLoadCalls = 0;
 
@@ -78,5 +81,23 @@ public class InMemoryWarehouseLoader implements WarehouseLoader {
 
     public synchronized int getTotalLoadCalls() {
         return totalLoadCalls;
+    }
+
+    @Override
+    public synchronized void saveRunSummary(RunSummary summary) {
+        runSummaries.put(summary.runId(), summary);
+    }
+
+    @Override
+    public synchronized Optional<RunSummary> findRunSummary(String runId) {
+        return Optional.ofNullable(runSummaries.get(runId));
+    }
+
+    @Override
+    public synchronized List<RunSummary> listRecentRuns(int limit) {
+        return runSummaries.values().stream()
+                .sorted(Comparator.comparing(RunSummary::startedAt).reversed())
+                .limit(Math.max(1, limit))
+                .toList();
     }
 }
