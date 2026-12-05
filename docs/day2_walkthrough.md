@@ -105,14 +105,3 @@ Because Transaction 1's `MERGE` is **idempotent**, replaying from the old checkp
    ```
 
 ---
-
-## 7. Quick Self-Check Questions (Interview Practice)
-
-1. **Why didn't we save the watermark checkpoint *before* committing `ORDERS_FINAL`?**
-   *(Hint: If the commit failed after saving the checkpoint, the next run would skip those orders forever — silent data loss!)*
-2. **Why does `JdbcWarehouseLoader` use `Calendar.getInstance(TimeZone.getTimeZone("UTC"))` when reading/writing SQL `TIMESTAMP` values?**
-   *(Hint: Prevents local laptop timezone offsets from shifting UTC `Instant` timestamps.)*
-3. **Why did we put `ROW_NUMBER() OVER (PARTITION BY ORDER_ID ...)` inside the SQL `MERGE` even though `SyncCoordinator` already deduplicates in Java?**
-   *(Hint: Defense in depth — keeps the SQL loader independently replay-safe even if called directly or if streaming pages to staging in the future.)*
-4. **Why does `SyncCoordinator` still save a `RunSummary` when an exception is thrown?**
-   *(Hint: Operations teams and Day 3's AI incident triage need structured run metadata specifically for **failed** runs!)*
