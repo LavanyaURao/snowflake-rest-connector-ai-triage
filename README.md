@@ -6,8 +6,9 @@ A modular Java 17 REST connector that extracts paginated e-commerce order update
 
 ---
 ## High level Architecture
----
+
 <img width="1376" height="768" alt="image" src="https://github.com/user-attachments/assets/136e6556-dc2c-46e9-92ac-bc2b79118b87" />
+
 ---
 ## System Architecture
 
