@@ -5,7 +5,10 @@
 A modular Java 17 REST connector that extracts paginated e-commerce order updates reliably, validates and merges them into Snowflake (or local H2 SQL for fast tests) with replay-safe SQL semantics, exposes run summaries via a read-only REST API, and attaches grounded AI-assisted incident triage reports with deterministic fallback.
 
 ---
-
+## High level Architecture
+---
+<img width="1376" height="768" alt="image" src="https://github.com/user-attachments/assets/136e6556-dc2c-46e9-92ac-bc2b79118b87" />
+---
 ## System Architecture
 
 ```
