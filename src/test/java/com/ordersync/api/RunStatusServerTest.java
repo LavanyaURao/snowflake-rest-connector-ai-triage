@@ -122,6 +122,27 @@ class RunStatusServerTest {
     }
 
     @Test
+    void servesReadOnlyOpsDashboardHtmlAtRoot() throws Exception {
+        HttpResponse<String> response = http.send(
+                HttpRequest.newBuilder(URI.create(statusServer.getBaseUrl() + "/")).GET().build(),
+                HttpResponse.BodyHandlers.ofString()
+        );
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.headers().firstValue("Content-Type").orElse("").contains("text/html"));
+        assertTrue(response.body().contains("Orders Connector Ops"));
+        assertTrue(response.body().contains("/runs"));
+
+        HttpResponse<String> postRoot = http.send(
+                HttpRequest.newBuilder(URI.create(statusServer.getBaseUrl() + "/"))
+                        .POST(HttpRequest.BodyPublishers.noBody())
+                        .build(),
+                HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(405, postRoot.statusCode());
+    }
+
+    @Test
     void endToEndPreCommitFailureAndReplayBothAppearInRunStatusEndpoint() throws Exception {
         OrdersHttpClient client = OrdersHttpClient.withDefaults(fixture.getBaseUrl(), USER, PASS);
         SyncCoordinator coordinator = new SyncCoordinator(client, new OrderParser(), warehouse, 2);

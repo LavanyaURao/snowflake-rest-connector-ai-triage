@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orders Connector Ops — Sync Runs &amp; Triage</title>
+  <style>
+    :root, [data-theme="light"] {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --subtle: #f2f4f7;
+      --hover: #f8fafc;
+      --selected: #eef4ff;
+      --selected-border: #2563eb;
+      --border: #e4e7ec;
+      --border-strong: #d0d5dd;
+      --ink: #0f172a;
+      --ink-secondary: #475467;
+      --ink-muted: #667085;
+      --accent: #1d4ed8;
+      --accent-soft: #eff4ff;
+      --accent-border: #c7d7fe;
+      --ok: #067647;
+      --ok-dot: #12b76a;
+      --ok-bg: #ecfdf3;
+      --warn: #b54708;
+      --warn-dot: #f79009;
+      --warn-bg: #fffaeb;
+      --warn-border: #fedf89;
+      --fail: #b42318;
+      --fail-dot: #f04438;
+      --fail-bg: #fef3f2;
+      --fail-border: #fecdca;
+      --bar-extract: #2563eb;
+      --bar-load: #0d9488;
+      --code-bg: #f8fafc;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shimmer-a: #f2f4f7;
+      --shimmer-b: #e9ecf1;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --mono: "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg: #09090b;
+      --surface: #111113;
+      --subtle: #18181b;
+      --hover: #18181c;
+      --selected: #172033;
+      --selected-border: #60a5fa;
+      --border: #232329;
+      --border-strong: #32323a;
+      --ink: #f4f4f5;
+      --ink-secondary: #a1a1aa;
+      --ink-muted: #71717a;
+      --accent: #60a5fa;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --accent-border: rgba(96, 165, 250, 0.32);
+      --ok: #34d399;
+      --ok-dot: #10b981;
+      --ok-bg: rgba(16, 185, 129, 0.12);
+      --warn: #fbbf24;
+      --warn-dot: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.12);
+      --warn-border: rgba(245, 158, 11, 0.3);
+      --fail: #f87171;
+      --fail-dot: #ef4444;
+      --fail-bg: rgba(239, 68, 68, 0.12);
+      --fail-border: rgba(239, 68, 68, 0.32);
+      --bar-extract: #60a5fa;
+      --bar-load: #2dd4bf;
+      --code-bg: #0c0c0e;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+      --shimmer-a: #18181b;
+      --shimmer-b: #232329;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      font-variant-numeric: tabular-nums;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+
+    svg.ico {
+      width: 14px;
+      height: 14px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+
+    /* Top bar */
+    .topbar {
+      height: 54px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      gap: 14px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .crumb {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .crumb-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--ink);
+      color: var(--surface);
+      font-size: 11px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      letter-spacing: -0.03em;
+      flex-shrink: 0;
+    }
+    .crumb-org { color: var(--ink-muted); font-weight: 500; }
+    .crumb-sep { color: var(--border-strong); }
+    .crumb-page { color: var(--ink); font-weight: 600; white-space: nowrap; }
+    .env-tag {
+      margin-left: 4px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 7px;
+      white-space: nowrap;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .updated-at {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+    .search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-wrap svg.ico {
+      position: absolute;
+      left: 9px;
+      color: var(--ink-muted);
+      pointer-events: none;
+    }
+    .search-input {
+      height: 31px;
+      width: 225px;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 0 28px 0 29px;
+      font-size: 12px;
+      font-family: var(--sans);
+      color: var(--ink);
+      background: var(--bg);
+      outline: none;
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+    .search-input:focus {
+      border-color: var(--ink);
+      background: var(--surface);
+    }
+    .search-input::placeholder { color: var(--ink-muted); }
+    .search-kbd {
+      position: absolute;
+      right: 7px;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--ink-muted);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 0 4px;
+      line-height: 16px;
+      pointer-events: none;
+    }
+
+    .btn {
+      height: 31px;
+      padding: 0 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 500;
+      font-family: var(--sans);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.1s ease, border-color 0.1s ease, color 0.1s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--subtle); }
+    .btn.active-toggle {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .btn-icon {
+      width: 31px;
+      padding: 0;
+      justify-content: center;
+    }
+    .btn-sm {
+      height: 25px;
+      padding: 0 8px;
+      font-size: 11px;
+      border-radius: 5px;
+    }
+    .spin svg.ico { animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Page container */
+    .page {
+      max-width: 1460px;
+      margin: 0 auto;
+      padding: 18px 24px 44px;
+    }
+
+    /* Hairline summary strip */
+    .summary-strip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow-sm);
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      margin-bottom: 16px;
+      overflow: hidden;
+    }
+    @media (max-width: 1040px) {
+      .summary-strip { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (max-width: 600px) {
+      .summary-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+    .stat-cell {
+      padding: 14px 18px;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .stat-cell:last-child { border-right: none; }
+    .stat-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .stat-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+    }
+    .stat-val {
+      font-size: 21px;
+      font-weight: 600;
+      color: var(--ink);
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+    .stat-note {
+      font-size: 11px;
+      color: var(--ink-muted);
+      margin-top: 4px;
+    }
+    .health-bar {
+      height: 4px;
+      border-radius: 99px;
+      background: var(--subtle);
+      overflow: hidden;
+      display: flex;
+      margin-top: 8px;
+    }
+    .hb-ok { background: var(--ok-dot); height: 100%; }
+    .hb-warn { background: var(--warn-dot); height: 100%; }
+    .hb-fail { background: var(--fail-dot); height: 100%; }
+    .sparkline {
+      width: 64px;
+      height: 24px;
+      display: block;
+    }
+
+    /* Split console */
+    .console {
+      display: grid;
+      grid-template-columns: minmax(380px, 460px) 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1024px) {
+      .console { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .card-head {
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 46px;
+    }
+    .card-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+    .card-sub { font-size: 12px; color: var(--ink-muted); }
+
+    /* Filter tabs */
+    .tab-bar {
+      display: flex;
+      gap: 3px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .tab-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      font-family: var(--sans);
+      padding: 4px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .tab-btn:hover { color: var(--ink); }
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 600;
+      border-color: var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+    .tab-count {
+      font-size: 10.5px;
+      font-family: var(--mono);
+      color: var(--ink-muted);
+    }
+
+    /* Runs table */
+    .table-wrap {
+      max-height: 700px;
+      overflow-y: auto;
+    }
+    table.runs-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    table.runs-table th {
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+    table.runs-table th.num, table.runs-table td.num { text-align: right; }
+    table.runs-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+      font-size: 12px;
+    }
+    table.runs-table tbody tr {
+      cursor: pointer;
+      transition: background 0.08s ease;
+    }
+    table.runs-table tbody tr:hover { background: var(--hover); }
+    table.runs-table tbody tr.selected {
+      background: var(--selected);
+      box-shadow: inset 2.5px 0 0 var(--selected-border);
+    }
+    table.runs-table tbody tr:last-child td { border-bottom: none; }
+
+    .run-id-cell {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink);
+      display: block;
+      max-width: 195px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .run-time-sub {
+      font-size: 11px;
+      color: var(--ink-muted);
+      margin-top: 1px;
+    }
+
+    /* Semantic status indicators */
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .status-ok { color: var(--ok); }
+    .status-ok .status-dot { background: var(--ok-dot); }
+    .status-warn { color: var(--warn); }
+    .status-warn .status-dot { background: var(--warn-dot); }
+    .status-fail { color: var(--fail); }
+    .status-fail .status-dot { background: var(--fail-dot); }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 500;
+      font-family: var(--mono);
+      padding: 2px 7px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--subtle);
+      color: var(--ink-secondary);
+    }
+    .tag-ai {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+    .tag-warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn);
+    }
+
+    /* Inspector */
+    .detail-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .inspector { padding: 18px 20px; }
+    .empty {
+      padding: 48px 20px;
+      text-align: center;
+      color: var(--ink-muted);
+      font-size: 13px;
+    }
+
+    /* Skeleton loader */
+    .skeleton-stack { display: flex; flex-direction: column; gap: 12px; }
+    .skel {
+      border-radius: 6px;
+      background: linear-gradient(90deg, var(--shimmer-a) 25%, var(--shimmer-b) 50%, var(--shimmer-a) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s infinite;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .alert-box {
+      background: var(--fail-bg);
+      border: 1px solid var(--fail-border);
+      border-radius: 6px;
+      padding: 11px 14px;
+      margin-bottom: 16px;
+    }
+    .alert-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fail);
+      flex-wrap: wrap;
+    }
+    .alert-msg {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--fail);
+      opacity: 0.9;
+      word-break: break-word;
+    }
+
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 720px) {
+      .kv-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .kv-item {
+      padding: 10px 13px;
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .kv-item:nth-child(4n) { border-right: none; }
+    .kv-item:nth-last-child(-n+4) { border-bottom: none; }
+    .kv-k { font-size: 11px; color: var(--ink-muted); }
+    .kv-v {
+      font-family: var(--mono);
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-top: 2px;
+    }
+
+    /* Latency breakdown bar */
+    .timing-box {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 11px 14px;
+      margin-bottom: 18px;
+      background: var(--bg);
+    }
+    .timing-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      margin-bottom: 7px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .timing-track {
+      height: 7px;
+      background: var(--border);
+      border-radius: 99px;
+      overflow: hidden;
+      display: flex;
+    }
+    .bar-extract { background: var(--bar-extract); height: 100%; }
+    .bar-load { background: var(--bar-load); height: 100%; }
+    .legend {
+      display: flex;
+      gap: 16px;
+      margin-top: 7px;
+      font-size: 11px;
+      color: var(--ink-muted);
+      flex-wrap: wrap;
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .swatch { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+
+    /* Triage cards */
+    .section-heading {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .triage-cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 1200px) {
+      .triage-cols { grid-template-columns: 1fr; }
+    }
+    .triage-box {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px 16px;
+      background: var(--surface);
+    }
+    .triage-box.ai-accent { border-top: 2px solid var(--accent); }
+    .triage-box.rule-accent { border-top: 2px solid var(--ink-muted); }
+    .triage-box.fallback-accent { border-top: 2px solid var(--warn-dot); }
+
+    .triage-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 11px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .triage-head-title { font-size: 12px; font-weight: 600; color: var(--ink); }
+
+    .triage-field { margin-bottom: 11px; }
+    .triage-field:last-child { margin-bottom: 0; }
+    .triage-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-bottom: 3px;
+    }
+    .triage-text {
+      font-size: 12.5px;
+      color: var(--ink);
+      line-height: 1.52;
+    }
+    .triage-list {
+      padding-left: 16px;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      line-height: 1.55;
+    }
+    .triage-list li { margin-bottom: 3px; }
+    .fallback-strip {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--warn);
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      border-radius: 4px;
+      padding: 6px 8px;
+      margin-bottom: 10px;
+      word-break: break-word;
+    }
+
+    /* Raw JSON drawer */
+    .json-drawer {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+    }
+    .json-drawer summary {
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      list-style: none;
+    }
+    .json-drawer summary::-webkit-details-marker { display: none; }
+    .json-drawer pre {
+      border-top: 1px solid var(--border);
+      padding: 12px 14px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: var(--ink);
+      background: var(--code-bg);
+      overflow-x: auto;
+      max-height: 340px;
+    }
+
+    .footer-hint {
+      margin-top: 14px;
+      font-size: 11px;
+      color: var(--ink-muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    kbd {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 1px 5px;
+      border: 1px solid var(--border-strong);
+      border-radius: 3px;
+      background: var(--surface);
+      color: var(--ink-secondary);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="crumb">
+      <div class="crumb-mark">OS</div>
+      <span class="crumb-org">orders-sync</span>
+      <span class="crumb-sep">/</span>
+      <span class="crumb-page">Run History &amp; Incident Triage</span>
+      <span class="env-tag">Read-only</span>
+    </div>
+    <div class="topbar-right">
+      <span class="updated-at" id="lastUpdated"></span>
+      <div class="search-wrap">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="search" class="search-input" id="searchInput" placeholder="Filter run_id or error..." />
+        <span class="search-kbd">/</span>
+      </div>
+      <button class="btn" id="autoRefreshBtn" title="Toggle 15-second auto-refresh">Auto 15s</button>
+      <button class="btn" id="refreshBtn" title="Refresh runs (r)">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        Refresh
+      </button>
+      <button class="btn btn-icon" id="themeBtn" title="Switch light / dark theme (t)" aria-label="Toggle theme"></button>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="summary-strip" aria-label="Pipeline Summary Metrics">
+      <div class="stat-cell">
+        <div class="stat-label">Runs Loaded</div>
+        <div class="stat-val" id="statTotal">—</div>
+        <div class="stat-note" id="statSuccessNote">Connecting...</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-label">Success Rate</div>
+        <div class="stat-val" id="statRate">—</div>
+        <div class="health-bar" id="healthBar"></div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-label">Rows Accepted</div>
+        <div class="stat-val" id="statAccepted">—</div>
+        <div class="stat-note">Merged into ORDERS_FINAL</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-label">Rows Quarantined</div>
+        <div class="stat-val" id="statRejected">—</div>
+        <div class="stat-note">Flagged by SQL rules</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-top">
+          <div>
+            <div class="stat-label">Avg Load Time</div>
+            <div class="stat-val" id="statLoadMs">—</div>
+          </div>
+          <svg class="sparkline" id="loadSparkline" viewBox="0 0 64 24" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="stat-note">Batched JDBC commit</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-label">HTTP Retries</div>
+        <div class="stat-val" id="statRetries">—</div>
+        <div class="stat-note">Bounded backoff &amp; 429</div>
+      </div>
+    </section>
+
+    <section class="console">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Recent Sync Runs</span>
+          <span class="card-sub" id="runCountLabel">0 runs</span>
+        </div>
+        <div class="tab-bar" id="filterTabs">
+          <button class="tab-btn active" data-filter="ALL">All <span class="tab-count" id="cntAll">0</span></button>
+          <button class="tab-btn" data-filter="SUCCEEDED">Succeeded <span class="tab-count" id="cntOk">0</span></button>
+          <button class="tab-btn" data-filter="QUARANTINED">Quarantined <span class="tab-count" id="cntQuar">0</span></button>
+          <button class="tab-btn" data-filter="FAILED">Failed <span class="tab-count" id="cntFail">0</span></button>
+        </div>
+        <div class="table-wrap">
+          <table class="runs-table">
+            <thead>
+              <tr>
+                <th>Run ID</th>
+                <th>Status</th>
+                <th class="num">Acc / Rej</th>
+                <th class="num">Load</th>
+              </tr>
+            </thead>
+            <tbody id="runsBody">
+              <tr><td colspan="4" class="empty">Loading runs...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <span class="card-title" id="detailTitle" style="font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Select a run</span>
+            <span id="detailStatus"></span>
+          </div>
+          <div class="detail-actions" id="detailActions"></div>
+        </div>
+        <div class="inspector" id="detailBody">
+          <div class="empty">Select any sync run on the left to inspect warehouse metrics, watermark cursor, and side-by-side incident triage.</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer-hint">
+      <span>API: <code>GET /runs</code> &middot; <code>GET /runs/{runId}</code> &middot; Warehouse accept/reject decisions remain strictly under SQL rule control.</span>
+      <span>Shortcuts: <kbd>&uarr;</kbd> <kbd>&darr;</kbd> navigate &middot; <kbd>/</kbd> search &middot; <kbd>r</kbd> refresh &middot; <kbd>t</kbd> theme</span>
+    </div>
+  </main>
+
+  <script>
+    const SUN_ICON = '<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+    const MOON_ICON = '<svg class="ico" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+    const COPY_ICON = '<svg class="ico" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>';
+
+    let allRuns = [];
+    let currentFilter = 'ALL';
+    let searchQuery = '';
+    let selectedRunId = null;
+    let lastPayloadJson = '';
+    let autoRefreshTimer = null;
+
+    // Theme management (persisted in localStorage)
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('orders_ops_theme', theme);
+      const btn = document.getElementById('themeBtn');
+      btn.innerHTML = theme === 'dark' ? SUN_ICON : MOON_ICON;
+      btn.setAttribute('title', theme === 'dark' ? 'Switch to light mode (t)' : 'Switch to dark mode (t)');
+    }
+
+    function initTheme() {
+      const saved = localStorage.getItem('orders_ops_theme');
+      if (saved === 'dark' || saved === 'light') {
+        applyTheme(saved);
+      } else {
+        applyTheme('light');
+      }
+    }
+
+    function toggleTheme() {
+      const curr = document.documentElement.getAttribute('data-theme') || 'light';
+      applyTheme(curr === 'dark' ? 'light' : 'dark');
+    }
+
+    function esc(v) {
+      if (v === null || v === undefined) return '';
+      return String(v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function statusMarkup(run) {
+      if (run.status === 'FAILED') {
+        return '<span class="status status-fail"><span class="status-dot"></span>Failed</span>';
+      }
+      if (run.rowsRejected > 0) {
+        return '<span class="status status-warn"><span class="status-dot"></span>Quarantined</span>';
+      }
+      return '<span class="status status-ok"><span class="status-dot"></span>Succeeded</span>';
+    }
+
+    function sourceTag(source) {
+      if (source === 'GEMINI_AI') return '<span class="tag tag-ai">GEMINI_AI</span>';
+      if (source === 'RULE_BASED_FALLBACK') return '<span class="tag tag-warn">RULE_BASED_FALLBACK</span>';
+      return '<span class="tag">RULE_BASED</span>';
+    }
+
+    function shortTime(iso) {
+      if (!iso) return '—';
+      try {
+        const d = new Date(iso);
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+          + ' · ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+      } catch {
+        return iso;
+      }
+    }
+
+    function renderSparkline(runs) {
+      const svg = document.getElementById('loadSparkline');
+      const points = runs
+        .filter(r => (r.loadDurationMs || 0) > 0)
+        .slice(0, 12)
+        .reverse()
+        .map(r => r.loadDurationMs);
+
+      if (points.length < 2) {
+        svg.innerHTML = '';
+        return;
+      }
+      const max = Math.max(...points, 1);
+      const min = Math.min(...points, 0);
+      const span = Math.max(1, max - min);
+      const step = 60 / (points.length - 1);
+      const coords = points.map((v, i) => {
+        const x = (2 + i * step).toFixed(1);
+        const y = (21 - ((v - min) / span) * 18).toFixed(1);
+        return `${x},${y}`;
+      }).join(' ');
+      svg.innerHTML = `<polyline fill="none" stroke="var(--bar-load)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" points="${coords}" />`;
+    }
+
+    function updateSummary(runs) {
+      const total = runs.length;
+      const cleanOk = runs.filter(r => r.status === 'SUCCEEDED' && r.rowsRejected === 0).length;
+      const quarOk = runs.filter(r => r.status === 'SUCCEEDED' && r.rowsRejected > 0).length;
+      const ok = cleanOk + quarOk;
+      const failed = total - ok;
+      const accepted = runs.reduce((s, r) => s + (r.rowsAccepted || 0), 0);
+      const rejected = runs.reduce((s, r) => s + (r.rowsRejected || 0), 0);
+      const retries = runs.reduce((s, r) => s + (r.httpRetries || 0), 0);
+      const loaded = runs.filter(r => (r.loadDurationMs || 0) > 0);
+      const avgLoad = loaded.length
+        ? Math.round(loaded.reduce((s, r) => s + r.loadDurationMs, 0) / loaded.length)
+        : 0;
+
+      document.getElementById('statTotal').textContent = total;
+      document.getElementById('statSuccessNote').textContent = total ? `${ok} succeeded · ${failed} failed` : 'No runs recorded';
+      document.getElementById('statRate').textContent = total ? `${Math.round((ok / total) * 100)}%` : '—';
+      document.getElementById('statAccepted').textContent = accepted.toLocaleString();
+      document.getElementById('statRejected').textContent = rejected.toLocaleString();
+      document.getElementById('statLoadMs').textContent = `${avgLoad.toLocaleString()} ms`;
+      document.getElementById('statRetries').textContent = retries;
+
+      document.getElementById('cntAll').textContent = total;
+      document.getElementById('cntOk').textContent = ok;
+      document.getElementById('cntQuar').textContent = quarOk;
+      document.getElementById('cntFail').textContent = failed;
+
+      const hb = document.getElementById('healthBar');
+      if (total > 0) {
+        hb.innerHTML = `
+          <div class="hb-ok" style="width:${(cleanOk / total) * 100}%"></div>
+          <div class="hb-warn" style="width:${(quarOk / total) * 100}%"></div>
+          <div class="hb-fail" style="width:${(failed / total) * 100}%"></div>
+        `;
+      } else {
+        hb.innerHTML = '';
+      }
+      renderSparkline(runs);
+    }
+
+    function visibleRuns() {
+      const q = searchQuery.trim().toLowerCase();
+      return allRuns.filter(r => {
+        if (currentFilter === 'FAILED' && r.status !== 'FAILED') return false;
+        if (currentFilter === 'SUCCEEDED' && r.status !== 'SUCCEEDED') return false;
+        if (currentFilter === 'QUARANTINED' && !(r.status === 'SUCCEEDED' && r.rowsRejected > 0)) return false;
+        if (q) {
+          const hay = `${r.runId || ''} ${r.errorStage || ''} ${r.errorCode || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderTable() {
+      const rows = visibleRuns();
+      document.getElementById('runCountLabel').textContent = `${rows.length} of ${allRuns.length}`;
+      const tbody = document.getElementById('runsBody');
+
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="empty">No matching sync runs.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = rows.map(r => `
+        <tr class="${r.runId === selectedRunId ? 'selected' : ''}" data-run-id="${esc(r.runId)}">
+          <td>
+            <span class="run-id-cell" title="${esc(r.runId)}">${esc(r.runId)}</span>
+            <div class="run-time-sub">${esc(shortTime(r.startedAt))}${r.errorCode ? ` · ${esc(r.errorCode)}` : ''}</div>
+          </td>
+          <td>${statusMarkup(r)}</td>
+          <td class="num" style="font-family:var(--mono);">
+            <span>${r.rowsAccepted}</span><span style="color:var(--ink-muted);"> / </span><span style="${r.rowsRejected > 0 ? 'color:var(--warn);font-weight:600;' : 'color:var(--ink-muted);'}">${r.rowsRejected}</span>
+          </td>
+          <td class="num" style="font-family:var(--mono);color:var(--ink-secondary);">${r.loadDurationMs}ms</td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('tr[data-run-id]').forEach(tr => {
+        tr.addEventListener('click', () => selectRun(tr.getAttribute('data-run-id')));
+      });
+    }
+
+    function renderTriageBox(title, report, accentClass) {
+      if (!report) {
+        return `<div class="triage-box ${accentClass}"><div class="triage-head"><span class="triage-head-title">${esc(title)}</span></div><p class="card-sub">Unavailable</p></div>`;
+      }
+      const evHtml = (report.evidence || []).map(item => `<li>${esc(item)}</li>`).join('');
+      const cls = report.source === 'RULE_BASED_FALLBACK' ? 'fallback-accent' : accentClass;
+      return `
+        <div class="triage-box ${cls}">
+          <div class="triage-head">
+            <span class="triage-head-title">${esc(title)}</span>
+            ${sourceTag(report.source)}
+          </div>
+          ${report.fallbackReason ? `<div class="fallback-strip">Fallback: ${esc(report.fallbackReason)}</div>` : ''}
+          <div class="triage-field">
+            <div class="triage-label">Diagnosis</div>
+            <div class="triage-text">${esc(report.failure)}</div>
+          </div>
+          <div class="triage-field">
+            <div class="triage-label">Evidence</div>
+            <ul class="triage-list">${evHtml}</ul>
+          </div>
+          <div class="triage-field">
+            <div class="triage-label">Recommended Next Check</div>
+            <div class="triage-text">${esc(report.nextCheck)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSkeleton() {
+      return `
+        <div class="skeleton-stack">
+          <div class="skel" style="height:68px;"></div>
+          <div class="skel" style="height:56px;"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div class="skel" style="height:190px;"></div>
+            <div class="skel" style="height:190px;"></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function flashCopied(btn, originalText) {
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.innerHTML = originalText; }, 1300);
+    }
+
+    async function selectRun(runId) {
+      selectedRunId = runId;
+      renderTable();
+
+      const titleEl = document.getElementById('detailTitle');
+      const statusEl = document.getElementById('detailStatus');
+      const actionsEl = document.getElementById('detailActions');
+      const bodyEl = document.getElementById('detailBody');
+      titleEl.textContent = runId;
+      statusEl.innerHTML = '';
+      actionsEl.innerHTML = '';
+      bodyEl.innerHTML = renderSkeleton();
+
+      try {
+        const res = await fetch(`/runs/${encodeURIComponent(runId)}`);
+        const d = await res.json();
+        if (!res.ok) {
+          bodyEl.innerHTML = `<div class="alert-box"><div class="alert-head">HTTP ${res.status}</div><div class="alert-msg">${esc(d.message || 'Not found')}</div></div>`;
+          return;
+        }
+
+        lastPayloadJson = JSON.stringify(d, null, 2);
+        statusEl.innerHTML = statusMarkup(d);
+
+        const curlCmd = `curl -s ${window.location.origin}/runs/${encodeURIComponent(runId)}`;
+        actionsEl.innerHTML = `<button class="btn btn-sm" id="copyCurlBtn" type="button">${COPY_ICON} Copy curl</button>`;
+        document.getElementById('copyCurlBtn').addEventListener('click', function () {
+          const orig = this.innerHTML;
+          navigator.clipboard.writeText(curlCmd).then(() => flashCopied(this, orig));
+        });
+
+        const extMs = d.extractDurationMs || 0;
+        const loadMs = d.loadDurationMs || 0;
+        const totalMs = Math.max(1, extMs + loadMs);
+        const extPct = Math.round((extMs / totalMs) * 100);
+        const loadPct = 100 - extPct;
+        const cursorText = d.cursor ? `${d.cursor.orderId} (${d.cursor.updatedAt})` : 'none';
+
+        bodyEl.innerHTML = `
+          ${d.status === 'FAILED' ? `
+            <div class="alert-box">
+              <div class="alert-head">
+                <span>Run Failed</span>
+                <span class="tag">${esc(d.errorStage || 'UNKNOWN')}</span>
+                <span class="tag">${esc(d.errorCode || 'UNKNOWN')}</span>
+              </div>
+              <div class="alert-msg">${esc(d.errorMessage || '')}</div>
+            </div>
+          ` : ''}
+
+          <div class="kv-grid">
+            <div class="kv-item"><div class="kv-k">Pages Fetched</div><div class="kv-v">${d.pagesFetched}</div></div>
+            <div class="kv-item"><div class="kv-k">HTTP Retries</div><div class="kv-v">${d.httpRetries}</div></div>
+            <div class="kv-item"><div class="kv-k">Rows Accepted</div><div class="kv-v" style="color:var(--ok);">${d.rowsAccepted}</div></div>
+            <div class="kv-item"><div class="kv-k">Rows Quarantined</div><div class="kv-v" style="${d.rowsRejected > 0 ? 'color:var(--warn);' : ''}">${d.rowsRejected}</div></div>
+            <div class="kv-item"><div class="kv-k">Raw Records</div><div class="kv-v">${d.rawRecordsFetched}</div></div>
+            <div class="kv-item"><div class="kv-k">Deduplicated</div><div class="kv-v">${d.deduplicatedRecords}</div></div>
+            <div class="kv-item"><div class="kv-k">Started (UTC)</div><div class="kv-v" style="font-size:11.5px;font-weight:500;">${esc((d.startedAt || '—').replace('T', ' ').slice(0, 19))}</div></div>
+            <div class="kv-item"><div class="kv-k">Watermark Cursor</div><div class="kv-v" style="font-size:11.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;" title="${esc(cursorText)}">${esc(d.cursor ? d.cursor.orderId : 'none')}</div></div>
+          </div>
+
+          <div class="timing-box">
+            <div class="timing-meta">
+              <span><strong>Execution Latency Breakdown</strong></span>
+              <span style="font-family:var(--mono);">Total: ${(extMs + loadMs).toLocaleString()} ms</span>
+            </div>
+            <div class="timing-track">
+              <div class="bar-extract" style="width:${extPct}%"></div>
+              <div class="bar-load" style="width:${loadPct}%"></div>
+            </div>
+            <div class="legend">
+              <span><i class="swatch" style="background:var(--bar-extract);"></i>Extract API: ${extMs.toLocaleString()} ms (${extPct}%)</span>
+              <span><i class="swatch" style="background:var(--bar-load);"></i>Warehouse Load: ${loadMs.toLocaleString()} ms (${loadPct}%)</span>
+            </div>
+          </div>
+
+          <div class="section-heading">
+            <span>Incident Triage Comparison</span>
+            <span class="card-sub">PII-masked metadata only</span>
+          </div>
+          <div class="triage-cols">
+            ${renderTriageBox('LLM Triage (Validated)', d.triage, 'ai-accent')}
+            ${renderTriageBox('Rule-Based Baseline', d.ruleBaseline, 'rule-accent')}
+          </div>
+
+          <details class="json-drawer">
+            <summary>
+              <span>Raw Response Payload &mdash; GET /runs/${esc(runId)}</span>
+              <button class="btn btn-sm" type="button" id="copyJsonBtn">${COPY_ICON} Copy JSON</button>
+            </summary>
+            <pre>${esc(lastPayloadJson)}</pre>
+          </details>
+        `;
+
+        const copyBtn = document.getElementById('copyJsonBtn');
+        if (copyBtn) {
+          copyBtn.addEventListener('click', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            const orig = copyBtn.innerHTML;
+            navigator.clipboard.writeText(lastPayloadJson).then(() => flashCopied(copyBtn, orig));
+          });
+        }
+      } catch (err) {
+        bodyEl.innerHTML = `<div class="alert-box"><div class="alert-head">Network Error</div><div class="alert-msg">${esc(err.message)}</div></div>`;
+      }
+    }
+
+    async function loadRuns(keepSelection = true) {
+      const refreshBtn = document.getElementById('refreshBtn');
+      refreshBtn.classList.add('spin');
+      try {
+        const res = await fetch('/runs');
+        const data = await res.json();
+        allRuns = data.runs || [];
+        document.getElementById('lastUpdated').textContent =
+          'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        updateSummary(allRuns);
+        renderTable();
+        const visible = visibleRuns();
+        if (visible.length && (!keepSelection || !selectedRunId || !visible.some(r => r.runId === selectedRunId))) {
+          selectRun(visible[0].runId);
+        }
+      } catch (err) {
+        document.getElementById('runsBody').innerHTML =
+          `<tr><td colspan="4" class="empty">Unable to reach /runs: ${esc(err.message)}</td></tr>`;
+      } finally {
+        refreshBtn.classList.remove('spin');
+      }
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.getAttribute('data-filter');
+        renderTable();
+      });
+    });
+
+    document.getElementById('searchInput').addEventListener('input', e => {
+      searchQuery = e.target.value;
+      renderTable();
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', () => loadRuns(true));
+    document.getElementById('themeBtn').addEventListener('click', toggleTheme);
+
+    document.getElementById('autoRefreshBtn').addEventListener('click', function () {
+      if (autoRefreshTimer) {
+        clearInterval(autoRefreshTimer);
+        autoRefreshTimer = null;
+        this.classList.remove('active-toggle');
+      } else {
+        autoRefreshTimer = setInterval(() => loadRuns(true), 15000);
+        this.classList.add('active-toggle');
+      }
+    });
+
+    document.addEventListener('keydown', e => {
+      const inSearch = document.activeElement === document.getElementById('searchInput');
+      if (e.key === '/' && !inSearch) {
+        e.preventDefault();
+        document.getElementById('searchInput').focus();
+        return;
+      }
+      if (e.key === 'Escape' && inSearch) {
+        document.getElementById('searchInput').blur();
+        return;
+      }
+      if (inSearch) return;
+      if (e.key === 't' || e.key === 'T') {
+        toggleTheme();
+        return;
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        loadRuns(true);
+        return;
+      }
+      const rows = visibleRuns();
+      if (!rows.length) return;
+      const idx = rows.findIndex(r => r.runId === selectedRunId);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        selectRun(rows[Math.min(rows.length - 1, idx + 1)].runId);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        selectRun(rows[Math.max(0, idx - 1)].runId);
+      }
+    });
+
+    initTheme();
+    loadRuns(false);
+  </script>
+</body>
+</html>

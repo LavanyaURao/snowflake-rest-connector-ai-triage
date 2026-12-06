@@ -145,6 +145,10 @@ mvn compile exec:java -Dexec.mainClass=com.ordersync.eval.TriageEvaluationHarnes
 
 # 4. Complete end-to-end demo (sync -> 503/429 recovery -> pre-commit crash replay -> /runs/{id} -> AI vs Rule + timeout)
 mvn compile exec:java -Dexec.mainClass=com.ordersync.FinalDemoMain
+
+# 5. Launch the read-only Ops & Incident Triage Dashboard in your browser (http://127.0.0.1:8080/)
+set -a && source .env && set +a
+mvn compile exec:java -Dexec.mainClass=com.ordersync.OpsDashboardMain
 ```
 
 ### Documentation & Reports
