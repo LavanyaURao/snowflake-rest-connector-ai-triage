@@ -152,6 +152,7 @@ mvn compile exec:java -Dexec.mainClass=com.ordersync.OpsDashboardMain
 ```
 
 ### Documentation & Reports
+- [`docs/architecture_hld.md`](docs/architecture_hld.md) — High-Level Design (HLD) diagrams (system architecture, replay-safe two-transaction flow, AI triage guardrails)
 - [`sql/snowflake_setup.sql`](sql/snowflake_setup.sql) — Snowflake DDL for `COMPUTE_WH`, `ORDERS_DB.RAW`, and all 5 tables
 - [`docs/performance.md`](docs/performance.md) — Live Snowflake per-row vs. batched benchmark (`21.74x` landing speedup) and regression test
 - [`docs/triage_evaluation.md`](docs/triage_evaluation.md) — 10-labeled-failure Gemini AI vs. Rule-Based scorecard + unsupported diagnosis case study
