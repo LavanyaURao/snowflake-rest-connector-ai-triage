@@ -1,13 +1,13 @@
-# Day 2 Deep-Dive Walkthrough: SQL Staging, Quarantine, Replay-Safe MERGE & Run Status API
+# Phase 2 Deep-Dive Walkthrough: SQL Staging, Quarantine, Replay-Safe MERGE & Run Status API
 
-This guide explains everything built in Day 2 (Requirements 4 & 5) so you can walk an interviewer confidently through every table, SQL query, transaction boundary, and REST endpoint.
+This guide explains everything built in Phase 2 (Requirements 4 & 5) so you can walk an interviewer confidently through every table, SQL query, transaction boundary, and REST endpoint.
 
 ---
 
 ## 1. The Big Picture: Why ELT Staging Instead of Direct `INSERT`?
 
-On Day 1, we pulled paginated JSON from the Orders API and stored orders in memory (`InMemoryWarehouseLoader`).
-On Day 2, we replaced that in-memory stub with a real SQL warehouse pipeline (`JdbcWarehouseLoader`) that works identically against **local H2** (for fast, free JUnit tests) and **Snowflake JDBC** (your 30-day free trial).
+In Phase 1, we pulled paginated JSON from the Orders API and stored orders in memory (`InMemoryWarehouseLoader`).
+In Phase 2, we replaced that in-memory stub with a real SQL warehouse pipeline (`JdbcWarehouseLoader`) that works identically against **local H2** (for fast, free JUnit tests) and **Snowflake JDBC** (your 30-day free trial).
 
 Instead of writing orders straight into the final table, production data pipelines use a **3-table ELT staging pattern**:
 
@@ -26,7 +26,7 @@ flowchart LR
 ### Why keep validation in SQL?
 - **Auditability:** Every row received from the API is first captured in `ORDERS_LANDING` tagged with `run_id`.
 - **Non-blocking data quality:** One bad order (`status = "BROKEN_STATUS"` or `amount = -5.00`) doesn't crash the entire sync — SQL routes invalid rows into `ORDERS_QUARANTINE` with an explicit `REJECTION_REASON`, while valid rows still merge into `ORDERS_FINAL`.
-- **Warehouse rule ownership:** Even when we add AI incident triage on Day 3, **warehouse accept/reject decisions stay strictly under deterministic SQL control**, never decided by an LLM.
+- **Warehouse rule ownership:** Even when we add AI incident triage in Phase 3, **warehouse accept/reject decisions stay strictly under deterministic SQL control**, never decided by an LLM.
 
 ---
 
@@ -92,7 +92,7 @@ Because Transaction 1's `MERGE` is **idempotent**, replaying from the old checkp
    export SNOWFLAKE_DATABASE="ORDERS_DB"
    export SNOWFLAKE_SCHEMA="RAW"
    ```
-4. Run the Day 2 demo — it automatically detects `SNOWFLAKE_ACCOUNT` and loads your live Snowflake trial:
+4. Run the Phase 2 demo — it automatically detects `SNOWFLAKE_ACCOUNT` and loads your live Snowflake trial:
    ```bash
    mvn compile exec:java -Dexec.mainClass=com.ordersync.Day2DemoMain
    ```

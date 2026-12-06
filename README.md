@@ -12,6 +12,8 @@ A modular Java 17 REST connector that extracts paginated e-commerce order update
 ---
 ## System Architecture
 
+![High-Level Architecture](docs/architecture_hld.png)
+
 ```
 OrdersFixtureServer (HTTP Basic Auth + Fault Injection)
         │
@@ -161,7 +163,7 @@ mvn compile exec:java -Dexec.mainClass=com.ordersync.OpsDashboardMain
 - [`docs/performance.md`](docs/performance.md) — Live Snowflake per-row vs. batched benchmark (`21.74x` landing speedup) and regression test
 - [`docs/triage_evaluation.md`](docs/triage_evaluation.md) — 10-labeled-failure Gemini AI vs. Rule-Based scorecard + unsupported diagnosis case study
 - [`docs/interview_notes.md`](docs/interview_notes.md) — Buffering vs. streaming tradeoffs, `LinkedHashMap` dedup complexity (>RAM strategies), and verified résumé bullets
-- Walkthroughs: [`docs/day1_walkthrough.md`](docs/day1_walkthrough.md), [`docs/day2_walkthrough.md`](docs/day2_walkthrough.md), [`docs/day3_walkthrough.md`](docs/day3_walkthrough.md)
+- Architecture Walkthroughs: [`docs/phase1_walkthrough.md`](docs/phase1_walkthrough.md), [`docs/phase2_walkthrough.md`](docs/phase2_walkthrough.md), [`docs/phase3_walkthrough.md`](docs/phase3_walkthrough.md)
 
 ---
 

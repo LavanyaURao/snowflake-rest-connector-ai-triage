@@ -6,6 +6,8 @@ This document captures the end-to-end architecture, transaction boundaries, and 
 
 ## 1. System High-Level Architecture
 
+![High-Level Architecture](architecture_hld.png)
+
 ```mermaid
 flowchart LR
     subgraph Source["Source System"]

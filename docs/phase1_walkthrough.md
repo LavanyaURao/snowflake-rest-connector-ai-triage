@@ -1,6 +1,6 @@
-# Day 1 Deep-Dive Walkthrough: What We Built, Why, and How It Works
+# Phase 1 Deep-Dive Walkthrough: What We Built, Why, and How It Works
 
-This guide explains everything built in Day 1 of the **Java REST Connector for Snowflake** project—plainly, file by file, and connected to the engineering decisions you'll explain in interviews.
+This guide explains everything built in Phase 1 of the **Java REST Connector for Snowflake** project—plainly, file by file, and connected to the engineering decisions you'll explain in interviews.
 
 ---
 
@@ -54,7 +54,7 @@ One of the core requirements is:
 If we had put HTTP calls, JSON parsing, retry loops, and database writes inside one giant 400-line class:
 - You couldn't test JSON parsing without spinning up an HTTP server.
 - You couldn't test HTTP retries without connecting to Snowflake.
-- Swapping the in-memory test store for real Snowflake on Day 2 would require rewriting the sync loop.
+- Swapping the in-memory test store for real Snowflake in Phase 2 would require rewriting the sync loop.
 
 Instead, every package has **one clear responsibility**:
 
@@ -64,7 +64,7 @@ Instead, every package has **one clear responsibility**:
 | `fixture` | `OrdersFixtureServer`, `FixtureFault`, `SyntheticOrderFactory` | Local fake Orders API with Basic Auth & programmable errors | Used by HTTP & Sync tests + demos |
 | `http` | `OrdersTransport`, `OrdersHttpClient`, `HttpPageResponse`, `Sleeper`, exceptions | Talks HTTP, sends Basic Auth, handles timeouts/retries/`Retry-After` | `OrdersHttpClientTest` (no parser or DB!) |
 | `parser` | `OrderParser`, `OrderParseException` | Turns raw JSON string into typed Java `record`s | `OrderParserTest` (no HTTP or DB!) |
-| `warehouse` | `WarehouseLoader`, `LoadResult`, `InMemoryWarehouseLoader` | Saves records and checkpoints to the target store | Swappable (Day 1: memory; Day 2: H2 & Snowflake) |
+| `warehouse` | `WarehouseLoader`, `LoadResult`, `InMemoryWarehouseLoader` | Saves records and checkpoints to the target store | Swappable (Phase 1: memory; Phase 2: H2 & Snowflake) |
 | `sync` | `SyncCoordinator` | Loops over pages, deduplicates orders, calls `WarehouseLoader` | `SyncCoordinatorTest` |
 
 ---
@@ -97,7 +97,7 @@ Instead, every package has **one clear responsibility**:
    - **Why both timestamp AND `orderId`?** Suppose two orders (`ORD-00010` and `ORD-00011`) both have `updatedAt = 10:05:00Z`. If your checkpoint only stored `updatedAt`, asking for `updatedAt > 10:05:00Z` could skip `ORD-00011`, while `updatedAt >= 10:05:00Z` re-fetches ties. Ordering by `(updatedAt, orderId)` makes the cursor deterministic and replay-safe!
 
 4. **`SyncResult.java`**
-   - Captures metrics from one sync run (`pagesFetched`, `httpRetries`, `rawRecordsFetched`, `deduplicatedRecords`, `rowsAccepted`, `rowsRejected`, `extractDurationMs`, `loadDurationMs`, `lastCursor`). On Day 2, this becomes the foundation for `GET /runs/{runId}` and Day 3's AI incident triage!
+   - Captures metrics from one sync run (`pagesFetched`, `httpRetries`, `rawRecordsFetched`, `deduplicatedRecords`, `rowsAccepted`, `rowsRejected`, `extractDurationMs`, `loadDurationMs`, `lastCursor`). In Phase 2, this becomes the foundation for `GET /runs/{runId}` and Phase 3's AI incident triage!
 
 ---
 
@@ -150,9 +150,9 @@ Because mocking `HttpClient` hides real HTTP bugs (malformed Basic Auth headers,
 - **`OrderParser.java`**:
   - Configures Jackson's `ObjectMapper` with `JavaTimeModule` (so ISO-8601 strings bind to `Instant`) and `FAIL_ON_UNKNOWN_PROPERTIES = false` (so if the Orders API adds a new optional field tomorrow, our connector doesn't crash!).
   - Checks for empty body, missing `"orders"` array, null elements inside `"orders"`, or Jackson `JsonProcessingException` (broken JSON syntax, `"amount": "not-a-number"`, invalid timestamp) and throws `OrderParseException`.
-- **Important Design Distinction (Day 1 vs. Day 2)**:
+- **Important Design Distinction (Phase 1 vs. Phase 2)**:
   - **Malformed JSON / wrong data type** (e.g., `"amount": "abc"` or truncated JSON) → **caught here in `OrderParser`**. The API response itself is corrupt, so we abort *before* touching the warehouse.
-  - **Valid JSON that breaks a business rule** (e.g., `"status": "UNKNOWN"` or `"amount": -10.00`) → **parses cleanly into `OrderRecord`** so Day 2's SQL pipeline can land it in `orders_landing` and route it into `orders_quarantine` with a rejection reason!
+  - **Valid JSON that breaks a business rule** (e.g., `"status": "UNKNOWN"` or `"amount": -10.00`) → **parses cleanly into `OrderRecord`** so Phase 2's SQL pipeline can land it in `orders_landing` and route it into `orders_quarantine` with a rejection reason!
 
 ---
 
@@ -173,7 +173,7 @@ Because mocking `HttpClient` hides real HTTP bugs (malformed Basic Auth headers,
      ```
      - **Why?** During pagination (or retries), an order might be updated between page 1 and page 2 and show up twice. `merge()` keeps only the latest `(updatedAt, version)` for each `orderId`.
      - **Why `LinkedHashMap`?** Preserves insertion order while giving $O(1)$ average lookup/insert → **$O(N)$ time** and **$O(U)$ memory** ($N$ = total records fetched, $U$ = unique order IDs).
-     - **What if `orderId` is null/blank?** Stored in `missingIdRecords` instead of being dropped, so Day 2's SQL quarantine still records and flags the bad row!
+     - **What if `orderId` is null/blank?** Stored in `missingIdRecords` instead of being dropped, so Phase 2's SQL quarantine still records and flags the bad row!
    - Tracks `highestCursor` (`max(updatedAt, orderId)`).
    - Stops when `!parsedPage.hasMore() || pageOrders.isEmpty()` (the `pageOrders.isEmpty()` guard prevents an infinite loop if a buggy API ever sends an empty page with `hasMore: true`).
 3. Passes the deduplicated list and `highestCursor` to `warehouseLoader.loadBatch(...)`.
@@ -186,7 +186,7 @@ Because mocking `HttpClient` hides real HTTP bugs (malformed Basic Auth headers,
 - **`WarehouseLoader.java`**: Interface with just two methods:
   - `readCheckpoint()`
   - `loadBatch(runId, orders, nextCursor)`
-- **`InMemoryWarehouseLoader.java`**: Our Day 1 stand-in so we can run and test everything today. On Day 2, we will implement `H2WarehouseLoader` and `SnowflakeWarehouseLoader` against this **exact same interface**—zero changes needed in `OrdersHttpClient`, `OrderParser`, or `SyncCoordinator`!
+- **`InMemoryWarehouseLoader.java`**: Our Phase 1 stand-in so we can run and test everything in isolation. In Phase 2, we implement `JdbcWarehouseLoader` (H2 and Snowflake) against this **exact same interface**—zero changes needed in `OrdersHttpClient`, `OrderParser`, or `SyncCoordinator`!
 
 ---
 
@@ -207,7 +207,7 @@ Because mocking `HttpClient` hides real HTTP bugs (malformed Basic Auth headers,
    - `503` followed by `500` → sleeps `100 ms`, then `200 ms` (exponential backoff), then succeeds
    - Persistent `503` beyond `maxRetries = 2` → throws `TransientApiException` after exact `3` attempts
    - Slow response (`350 ms`) exceeding `requestTimeout = 120 ms` → retries and recovers
-3. **`SyncCoordinatorTest` (7 tests — full Day 1 pipeline)**
+3. **`SyncCoordinatorTest` (7 tests — full Phase 1 pipeline)**
    - 5 orders with `pageSize = 2` → fetches 3 pages, loads 5 orders, advances cursor to `ORD-00005`
    - Empty dataset → fetches 1 page, loads 0 orders, cursor stays null
    - Injected `503` on page 2 + `429` on page 3 → recovers cleanly with `retries = 2` and **5 unique orders loaded once** (no duplicates!)

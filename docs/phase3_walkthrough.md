@@ -1,6 +1,6 @@
-# Day 3 Deep-Dive Walkthrough: Performance Bottleneck Fix & AI-Assisted Incident Triage
+# Phase 3 Deep-Dive Walkthrough: Performance Bottleneck Fix & AI-Assisted Incident Triage
 
-This guide explains everything built in Day 3 (Requirements 6 & 7) so you can confidently walk through both the **live Snowflake batching speedup** and the **safe, grounded Gemini AI triage pipeline** in interviews.
+This guide explains everything built in Phase 3 (Requirements 6 & 7) so you can confidently walk through both the **live Snowflake batching speedup** and the **safe, grounded Gemini AI triage pipeline** in interviews.
 
 ---
 
@@ -68,7 +68,7 @@ flowchart LR
 ## 3. Backwards-Compatible REST Response (`GET /runs/{runId}`)
 
 `RunStatusServer` uses Jackson's `@JsonUnwrapped` on `RunStatusResponse(RunSummary summary, TriageReport triage)`:
-- Every existing Day 2 top-level field (`runId`, `status`, `pagesFetched`, `rowsAccepted`, `rowsRejected`, `extractDurationMs`, `loadDurationMs`, ...) remains at the root of the JSON.
+- Every existing Phase 2 top-level field (`runId`, `status`, `pagesFetched`, `rowsAccepted`, `rowsRejected`, `extractDurationMs`, `loadDurationMs`, ...) remains at the root of the JSON.
 - The validated `triage` object (`failure`, `evidence`, `nextCheck`, `source`, `fallbackReason`) is returned right alongside it.
 
 ---
