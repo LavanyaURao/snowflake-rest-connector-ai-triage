@@ -1,12 +1,12 @@
 # Java REST Connector for Snowflake with AI-Assisted Incident Triage
 
-> **Status:** Phases 1–3 complete (Connector core, local fixture API, resilience, SQL staging/quarantine/merge for H2 & Snowflake JDBC, live Snowflake batching benchmark + regression test, PII-masked Gemini AI incident triage with validation & rule-based fallback, `GET /runs/{runId}`, and 40 JUnit 5 tests). Phase 4 adds the 10-case AI vs. rule-based evaluation harness and final end-to-end demo script.
+> **Status:** Complete (All 4 phases built, tested, and verified live against Snowflake and Gemini API — **42/42 JUnit 5 tests passing**).
 
 A modular Java 17 REST connector that extracts paginated e-commerce order updates reliably, validates and merges them into Snowflake (or local H2 SQL for fast tests) with replay-safe SQL semantics, exposes run summaries via a read-only REST API, and attaches grounded AI-assisted incident triage reports with deterministic fallback.
 
 ---
 
-## Currently Implemented (Phases 1–3)
+## System Architecture
 
 ```
 OrdersFixtureServer (HTTP Basic Auth + Fault Injection)
@@ -31,13 +31,14 @@ IncidentTriageService ── PiiMasker -> GeminiTriageClient (Interactions REST 
                          (automatic fallback to RuleBasedTriageEngine on timeout, error, or failed validation)
 ```
 
+### Key Highlights
 - **Local Orders Fixture API (`OrdersFixtureServer`)**: HTTP Basic Auth, stable `(updatedAt, orderId)` sorting, cursor/page pagination, and programmable fault injection (`401`, `429` + `Retry-After`, `500`/`503`, slow response/timeout, malformed JSON, malformed record, empty page).
 - **Resilient HTTP Transport (`OrdersHttpClient`)**: Connect/request timeouts, bounded exponential backoff on `5xx`/timeouts, `Retry-After` compliance on `429`, and fail-fast `AuthenticationException` (0 retries) on `401`/`403`.
 - **Typed JSON Parsing (`OrderParser`)**: Jackson + `JavaTimeModule` binding to Java 17 `record`s (`OrdersPage`, `OrderRecord`, `WatermarkCursor`).
 - **Replay-Safe SQL Warehouse Loader (`JdbcWarehouseLoader`)**: Batched JDBC landing (`batchSize=250`) into `ORDERS_LANDING`, SQL validation & quarantine (`ORDERS_QUARANTINE`), replay-safe `MERGE INTO ORDERS_FINAL`, and post-commit composite watermark checkpointing (`SYNC_CHECKPOINTS`).
 - **Performance Benchmark & Regression Test**: Verified **21.74x faster landing** (`8,499 ms` → `391 ms`) and **3.72x faster total load** (`12,470 ms` → `3,353 ms`) on live Snowflake (25 orders), protected by `BatchLoadingRegressionTest` ([`docs/performance.md`](docs/performance.md)).
-- **AI-Assisted Incident Triage & Read-Only REST Endpoint (`RunStatusServer`)**: `GET /runs/{runId}` returns run metrics alongside a validated `TriageReport` (`failure`, `evidence`, `nextCheck`, `source`, `fallbackReason`). Sends **only** masked metadata and up to 5 masked validation examples to Gemini (`gemini-3.8-flash`); falls back deterministically to `RuleBasedTriageEngine` on timeout, error, or validation failure.
-- **Test Suite**: 40 JUnit 5 tests covering parsing, HTTP resilience, sync deduplication, SQL merge/quarantine/rollback, REST status API, batch loading regression, PII masking, output validation, and Gemini client timeouts.
+- **AI-Assisted Incident Triage & Evaluation (`RunStatusServer`, `TriageEvaluationHarness`)**: `GET /runs/{runId}` returns run metrics alongside a validated `TriageReport` (`failure`, `evidence`, `nextCheck`, `source`, `fallbackReason`). Evaluated live Gemini (`gemini-3.8-flash`) vs. rule-based baseline across **10 labeled failures** (`10/10` pass across problem identification, real evidence citation, and actionable next check) plus unsupported diagnosis guardrail analysis ([`docs/triage_evaluation.md`](docs/triage_evaluation.md)).
+- **Test Suite**: **42 JUnit 5 tests** across 9 test classes covering parsing, HTTP resilience, sync deduplication, SQL merge/quarantine/rollback, REST status API, batch loading regression, PII masking, output validation, Gemini client timeouts, and the 10-case evaluation suite.
 
 ---
 
@@ -121,41 +122,42 @@ curl -i -u "${ORDERS_API_USER}:${ORDERS_API_PASSWORD}" \
 
 ---
 
-## Running Tests, Benchmark & Demos
+## Running Tests, Benchmark, Evaluation & Full Demo
 
-Run the full JUnit 5 test suite (40 tests):
+Run the complete one-command demo (42 JUnit tests + live Snowflake & Gemini end-to-end showcase):
 
 ```bash
+./scripts/run_demo.sh
+```
+
+Or run individual components:
+
+```bash
+# 1. Full JUnit 5 test suite (42 tests)
 mvn test
-```
 
-Run the per-row vs. batched load benchmark (local H2, or live Snowflake when `SNOWFLAKE_*` env vars are set):
-
-```bash
+# 2. Per-row vs. batched JDBC load benchmark (H2 locally, or live Snowflake with .env sourced)
 mvn compile exec:java -Dexec.mainClass=com.ordersync.benchmark.LoadPerformanceBenchmark
-```
 
-Run the interactive demos:
-
-```bash
-# Phase 1: connector resilience (auth, 503/429 recovery)
-mvn compile exec:java -Dexec.mainClass=com.ordersync.Day1DemoMain
-
-# Phase 2: SQL staging/quarantine/replay + GET /runs/{runId} (H2 or live Snowflake)
-mvn compile exec:java -Dexec.mainClass=com.ordersync.Day2DemoMain
-
-# Phase 3: Gemini AI incident triage + PII masking + timeout fallback
+# 3. 10-labeled-failure AI vs. Rule-Based evaluation (regenerates docs/triage_evaluation.md)
 set -a && source .env && set +a
-mvn compile exec:java -Dexec.mainClass=com.ordersync.Day3DemoMain
+mvn compile exec:java -Dexec.mainClass=com.ordersync.eval.TriageEvaluationHarness
+
+# 4. Complete end-to-end demo (sync -> 503/429 recovery -> pre-commit crash replay -> /runs/{id} -> AI vs Rule + timeout)
+mvn compile exec:java -Dexec.mainClass=com.ordersync.FinalDemoMain
 ```
 
-### Snowflake Setup
-Paste [`sql/snowflake_setup.sql`](sql/snowflake_setup.sql) into a Snowsight worksheet (or let `JdbcWarehouseLoader.forSnowflakeFromEnv()` auto-bootstrap `COMPUTE_WH`, `ORDERS_DB.RAW`, and all 5 tables over JDBC).
+### Documentation & Reports
+- [`sql/snowflake_setup.sql`](sql/snowflake_setup.sql) — Snowflake DDL for `COMPUTE_WH`, `ORDERS_DB.RAW`, and all 5 tables
+- [`docs/performance.md`](docs/performance.md) — Live Snowflake per-row vs. batched benchmark (`21.74x` landing speedup) and regression test
+- [`docs/triage_evaluation.md`](docs/triage_evaluation.md) — 10-labeled-failure Gemini AI vs. Rule-Based scorecard + unsupported diagnosis case study
+- [`docs/interview_notes.md`](docs/interview_notes.md) — Buffering vs. streaming tradeoffs, `LinkedHashMap` dedup complexity (>RAM strategies), and verified résumé bullets
+- Walkthroughs: [`docs/day1_walkthrough.md`](docs/day1_walkthrough.md), [`docs/day2_walkthrough.md`](docs/day2_walkthrough.md), [`docs/day3_walkthrough.md`](docs/day3_walkthrough.md)
 
 ---
 
-## Project Roadmap
+## Project Milestones (All Complete)
 - [x] **Phase 1 — Connector Core**: Local fixture API, isolated HTTP transport (`OrdersHttpClient`), Jackson record parser (`OrderParser`), `SyncCoordinator` deduplication, and 19 JUnit 5 tests.
 - [x] **Phase 2 — Snowflake SQL Pipeline & Status API**: SQL landing/quarantine/merge (`JdbcWarehouseLoader` supporting H2 & Snowflake JDBC), commit-before-checkpoint replay safety, read-only `GET /runs/{runId}` endpoint, and 9 JUnit 5 tests.
-- [x] **Phase 3 — Performance & AI Incident Triage**: Live Snowflake per-row vs. batched benchmark (`21.74x` landing speedup) + regression test, PII-masked Gemini AI triage with anti-hallucination validator & deterministic fallback, and 12 JUnit 5 tests (40 total).
-- [ ] **Phase 4 — Evaluation & Demo**: 10-labeled-failure AI vs. rule-based evaluation, unsupported diagnosis analysis, end-to-end demo script, and interview architecture notes.
+- [x] **Phase 3 — Performance & AI Incident Triage**: Live Snowflake per-row vs. batched benchmark (`21.74x` landing speedup) + regression test, PII-masked Gemini AI triage with anti-hallucination validator & deterministic fallback, and 12 JUnit 5 tests.
+- [x] **Phase 4 — Evaluation, Demo & Architecture Notes**: 10-labeled-failure live Gemini vs. rule-based evaluation (`10/10`), unsupported diagnosis case study, one-command end-to-end demo (`scripts/run_demo.sh`), interview prep notes, and 2 JUnit 5 tests (42 total).
