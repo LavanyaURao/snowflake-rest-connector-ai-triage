@@ -36,7 +36,7 @@ import java.util.TimeZone;
  *
  * Works against both real Snowflake JDBC (via environment variables) and in-memory H2 SQL for fast JUnit tests.
  */
-public class JdbcWarehouseLoader implements WarehouseLoader, RunSummaryStore {
+public class JdbcWarehouseLoader implements WarehouseLoader, RunSummaryStore, QuarantineReader {
 
     private static final Logger log = LoggerFactory.getLogger(JdbcWarehouseLoader.class);
     private static final String DEFAULT_PIPELINE_NAME = "orders_sync";
@@ -58,6 +58,7 @@ public class JdbcWarehouseLoader implements WarehouseLoader, RunSummaryStore {
     private volatile int batchSize;
     private volatile Runnable beforeCommitHook = () -> { };
     private volatile long lastLandingWriteCalls = 0;
+    private volatile long lastLandingDurationMs = 0;
 
     public JdbcWarehouseLoader(ConnectionSupplier connectionSupplier, Dialect dialect) {
         this(connectionSupplier, dialect, DEFAULT_PIPELINE_NAME, true, 250);
@@ -207,6 +208,10 @@ public class JdbcWarehouseLoader implements WarehouseLoader, RunSummaryStore {
 
     public long getLastLandingWriteCalls() {
         return lastLandingWriteCalls;
+    }
+
+    public long getLastLandingDurationMs() {
+        return lastLandingDurationMs;
     }
 
     public Dialect getDialect() {
@@ -392,6 +397,7 @@ public class JdbcWarehouseLoader implements WarehouseLoader, RunSummaryStore {
     }
 
     private void landOrders(Connection conn, String runId, List<OrderRecord> orders) throws SQLException {
+        long landingStartNanos = System.nanoTime();
         String sql = """
                 INSERT INTO ORDERS_LANDING (
                     RUN_ID, ORDER_ID, CUSTOMER_EMAIL, STATUS, AMOUNT, CURRENCY,
@@ -435,6 +441,7 @@ public class JdbcWarehouseLoader implements WarehouseLoader, RunSummaryStore {
                 writeCalls++;
             }
             this.lastLandingWriteCalls = writeCalls;
+            this.lastLandingDurationMs = (System.nanoTime() - landingStartNanos) / 1_000_000L;
         }
     }
 

@@ -1,9 +1,14 @@
 package com.ordersync.api;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.ordersync.model.QuarantinedOrder;
 import com.ordersync.model.RunSummary;
+import com.ordersync.triage.IncidentTriageService;
+import com.ordersync.triage.TriageReport;
+import com.ordersync.warehouse.QuarantineReader;
 import com.ordersync.warehouse.RunSummaryStore;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -21,21 +26,48 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Lightweight read-only REST server exposing sync run summaries as JSON.
+ * Lightweight read-only REST server exposing sync run summaries and validated incident triage reports as JSON.
  *
  * Supported routes:
- * - GET /runs/{runId} -> 200 OK with RunSummary JSON, or 404 Not Found if unknown
+ * - GET /runs/{runId} -> 200 OK with RunSummary + TriageReport JSON, or 404 Not Found if unknown
  * - GET /runs         -> 200 OK with list of recent run summaries
  */
 public class RunStatusServer implements AutoCloseable {
 
+    /**
+     * Wire format combining all RunSummary fields at the top level alongside the validated triage report.
+     */
+    public record RunStatusResponse(
+            @JsonUnwrapped RunSummary summary,
+            TriageReport triage
+    ) {
+    }
+
     private final HttpServer server;
     private final ExecutorService executor;
     private final RunSummaryStore runSummaryStore;
+    private final QuarantineReader quarantineReader;
+    private final IncidentTriageService triageService;
     private final ObjectMapper objectMapper;
 
     public RunStatusServer(int port, RunSummaryStore runSummaryStore) throws IOException {
+        this(
+                port,
+                runSummaryStore,
+                runSummaryStore instanceof QuarantineReader qr ? qr : runId -> List.of(),
+                IncidentTriageService.withDefaults(null)
+        );
+    }
+
+    public RunStatusServer(
+            int port,
+            RunSummaryStore runSummaryStore,
+            QuarantineReader quarantineReader,
+            IncidentTriageService triageService
+    ) throws IOException {
         this.runSummaryStore = Objects.requireNonNull(runSummaryStore, "runSummaryStore must not be null");
+        this.quarantineReader = quarantineReader != null ? quarantineReader : runId -> List.of();
+        this.triageService = triageService;
         this.objectMapper = new ObjectMapper()
                 .registerModule(new JavaTimeModule())
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
@@ -94,8 +126,8 @@ public class RunStatusServer implements AutoCloseable {
             }
 
             String runId = URLDecoder.decode(remainder, StandardCharsets.UTF_8);
-            Optional<RunSummary> summary = runSummaryStore.findRunSummary(runId);
-            if (summary.isEmpty()) {
+            Optional<RunSummary> summaryOpt = runSummaryStore.findRunSummary(runId);
+            if (summaryOpt.isEmpty()) {
                 sendJson(exchange, 404, objectMapper.writeValueAsString(Map.of(
                         "error", "not_found",
                         "message", "Run not found: " + runId
@@ -103,7 +135,17 @@ public class RunStatusServer implements AutoCloseable {
                 return;
             }
 
-            sendJson(exchange, 200, objectMapper.writeValueAsString(summary.get()));
+            RunSummary summary = summaryOpt.get();
+            if (triageService == null) {
+                sendJson(exchange, 200, objectMapper.writeValueAsString(summary));
+                return;
+            }
+
+            List<QuarantinedOrder> quarantined = summary.rowsRejected() > 0
+                    ? quarantineReader.findQuarantinedOrders(runId)
+                    : List.of();
+            TriageReport triage = triageService.triage(summary, quarantined);
+            sendJson(exchange, 200, objectMapper.writeValueAsString(new RunStatusResponse(summary, triage)));
         } catch (Exception e) {
             sendJson(exchange, 500, "{\"error\":\"internal_error\",\"message\":\"Failed to read run summary\"}");
         }
