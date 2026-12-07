@@ -25,7 +25,7 @@ import java.util.Objects;
 public class GeminiTriageClient implements LlmTriageClient {
 
     public static final String DEFAULT_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions";
-    public static final String DEFAULT_MODEL = "gemini-3.8-flash";
+    public static final String DEFAULT_MODEL = "gemini-2.5-flash";
     private static final String API_REVISION = "2026-05-20";
 
     private static final String SYSTEM_INSTRUCTION = """

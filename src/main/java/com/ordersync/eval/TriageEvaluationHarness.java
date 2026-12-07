@@ -102,9 +102,12 @@ public class TriageEvaluationHarness {
     public String renderMarkdownReport(List<ScenarioEvaluation> evaluations, boolean liveGeminiUsed) {
         StringBuilder md = new StringBuilder();
         md.append("# AI vs. Rule-Based Incident Triage Evaluation (10 Labeled Failures)\n\n");
+        String configuredModel = System.getenv().getOrDefault("GEMINI_MODEL", GeminiTriageClient.DEFAULT_MODEL);
         md.append("**Evaluation Mode:** ")
                 .append(liveGeminiUsed
-                        ? "Live Gemini API (`" + System.getenv().getOrDefault("GEMINI_MODEL", GeminiTriageClient.DEFAULT_MODEL) + "`) vs. Deterministic Rule-Based Baseline"
+                        ? "Live Gemini API (`" + configuredModel + "`) vs. Deterministic Rule-Based Baseline  \n"
+                                + "**Reproduce Exact Run:** `GEMINI_MODEL=" + configuredModel
+                                + " mvn compile exec:java -Dexec.mainClass=com.ordersync.eval.TriageEvaluationHarness`"
                         : "Rule-Based Fallback (no `GEMINI_API_KEY` set)")
                 .append("\n\n");
 

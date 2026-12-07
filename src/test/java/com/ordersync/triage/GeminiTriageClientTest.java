@@ -62,7 +62,7 @@ class GeminiTriageClientTest {
         stubServer.start();
 
         String url = "http://127.0.0.1:" + stubServer.getAddress().getPort() + "/v1beta/interactions";
-        GeminiTriageClient client = new GeminiTriageClient(url, "fake-test-key", "gemini-3.8-flash", Duration.ofSeconds(3));
+        GeminiTriageClient client = new GeminiTriageClient(url, "fake-test-key", GeminiTriageClient.DEFAULT_MODEL, Duration.ofSeconds(3));
 
         TriageInput input = new TriageInput(
                 "run-503", "FAILED", 2, 3, 4, 4, 0, 0, 350L, 0L,
@@ -73,7 +73,7 @@ class GeminiTriageClientTest {
 
         assertEquals("fake-test-key", capturedApiKey.get());
         assertEquals("2026-05-20", capturedRevision.get());
-        assertTrue(capturedBody.get().contains("\"model\":\"gemini-3.8-flash\""));
+        assertTrue(capturedBody.get().contains("\"model\":\"" + GeminiTriageClient.DEFAULT_MODEL + "\""));
         assertTrue(capturedBody.get().contains("\"response_format\""));
         assertTrue(report.failure().contains("503"));
         assertEquals(1, report.evidence().size());
@@ -98,7 +98,7 @@ class GeminiTriageClientTest {
         stubServer.start();
 
         String url = "http://127.0.0.1:" + stubServer.getAddress().getPort() + "/v1beta/interactions";
-        GeminiTriageClient client = new GeminiTriageClient(url, "fake-test-key", "gemini-3.8-flash", Duration.ofMillis(100));
+        GeminiTriageClient client = new GeminiTriageClient(url, "fake-test-key", GeminiTriageClient.DEFAULT_MODEL, Duration.ofMillis(100));
 
         TriageInput input = new TriageInput(
                 "run-slow-llm", "FAILED", 1, 0, 0, 0, 0, 0, 50L, 0L,
@@ -122,7 +122,7 @@ class GeminiTriageClientTest {
         stubServer.start();
 
         String url = "http://127.0.0.1:" + stubServer.getAddress().getPort() + "/v1beta/interactions";
-        GeminiTriageClient client = new GeminiTriageClient(url, "fake-test-key", "gemini-3.8-flash", Duration.ofSeconds(2));
+        GeminiTriageClient client = new GeminiTriageClient(url, "fake-test-key", GeminiTriageClient.DEFAULT_MODEL, Duration.ofSeconds(2));
 
         TriageInput input = new TriageInput(
                 "run-500-llm", "FAILED", 1, 0, 0, 0, 0, 0, 50L, 0L,

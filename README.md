@@ -1,6 +1,6 @@
 # Java REST Connector for Snowflake with AI-Assisted Incident Triage
 
-> **Status:** Complete (All 4 phases + read-only Ops Dashboard built, tested, and verified live against Snowflake and Gemini API — **43/43 JUnit 5 tests passing**).
+> **Status:** Complete (All 4 phases + read-only Ops Dashboard built, tested, and verified live against Snowflake and Gemini API — **47/47 JUnit 5 tests passing**).
 
 A modular Java 17 REST connector that extracts paginated e-commerce order updates reliably, validates and merges them into Snowflake (or local H2 SQL for fast tests) with replay-safe SQL semantics, exposes run summaries via a read-only REST API, and attaches grounded AI-assisted incident triage reports with deterministic fallback.
 
@@ -63,8 +63,8 @@ IncidentTriageService ── PiiMasker -> GeminiTriageClient (Interactions REST 
 - **Typed JSON Parsing (`OrderParser`)**: Jackson + `JavaTimeModule` binding to Java 17 `record`s (`OrdersPage`, `OrderRecord`, `WatermarkCursor`).
 - **Replay-Safe SQL Warehouse Loader (`JdbcWarehouseLoader`)**: Batched JDBC landing (`batchSize=250`) into `ORDERS_LANDING`, SQL validation & quarantine (`ORDERS_QUARANTINE`), replay-safe `MERGE INTO ORDERS_FINAL`, and post-commit composite watermark checkpointing (`SYNC_CHECKPOINTS`).
 - **Performance Benchmark & Regression Test**: Verified **21.74x faster landing** (`8,499 ms` → `391 ms`) and **3.72x faster total load** (`12,470 ms` → `3,353 ms`) on live Snowflake (25 orders), protected by `BatchLoadingRegressionTest` ([`docs/performance.md`](docs/performance.md)).
-- **AI-Assisted Incident Triage & Evaluation (`RunStatusServer`, `TriageEvaluationHarness`)**: `GET /runs/{runId}` returns run metrics alongside a validated `TriageReport` (`failure`, `evidence`, `nextCheck`, `source`, `fallbackReason`). Evaluated live Gemini (`gemini-3.8-flash`) vs. rule-based baseline across **10 labeled failures** (`10/10` pass across problem identification, real evidence citation, and actionable next check) plus unsupported diagnosis guardrail analysis ([`docs/triage_evaluation.md`](docs/triage_evaluation.md)).
-- **Test Suite**: **43 JUnit 5 tests** across 9 test classes covering parsing, HTTP resilience, sync deduplication, SQL merge/quarantine/rollback, REST status API & Ops Dashboard, batch loading regression, PII masking, output validation, Gemini client timeouts, and the 10-case evaluation suite.
+- **AI-Assisted Incident Triage & Evaluation (`RunStatusServer`, `TriageEvaluationHarness`)**: `GET /runs/{runId}` returns run metrics alongside a validated `TriageReport` (`failure`, `evidence`, `nextCheck`, `source`, `fallbackReason`). Evaluated live Gemini (`gemini-2.5-flash`, configurable via `GEMINI_MODEL`) vs. rule-based baseline across **10 labeled failures** (`10/10` pass across problem identification, real evidence citation, and actionable next check) plus unsupported diagnosis guardrail analysis ([`docs/triage_evaluation.md`](docs/triage_evaluation.md)).
+- **Test Suite**: **47 JUnit 5 tests** across 9 test classes covering parsing, HTTP resilience, pagination edge cases (empty intermediate pages, repeated/cyclic/missing page tokens), sync deduplication, SQL merge/quarantine/rollback, REST status API & Ops Dashboard, batch loading regression, PII masking, output validation, Gemini client timeouts, and the 10-case evaluation suite.
 
 ---
 
@@ -150,7 +150,7 @@ curl -i -u "${ORDERS_API_USER}:${ORDERS_API_PASSWORD}" \
 
 ## Running Tests, Benchmark, Evaluation & Full Demo
 
-Run the complete one-command demo (43 JUnit tests + live Snowflake & Gemini end-to-end showcase):
+Run the complete one-command demo (47 JUnit tests + live Snowflake & Gemini end-to-end showcase):
 
 ```bash
 ./scripts/run_demo.sh
@@ -159,15 +159,15 @@ Run the complete one-command demo (43 JUnit tests + live Snowflake & Gemini end-
 Or run individual components:
 
 ```bash
-# 1. Full JUnit 5 test suite (43 tests)
+# 1. Full JUnit 5 test suite (47 tests)
 mvn test
 
 # 2. Per-row vs. batched JDBC load benchmark (H2 locally, or live Snowflake with .env sourced)
 mvn compile exec:java -Dexec.mainClass=com.ordersync.benchmark.LoadPerformanceBenchmark
 
-# 3. 10-labeled-failure AI vs. Rule-Based evaluation (regenerates docs/triage_evaluation.md)
+# 3. 10-labeled-failure AI vs. Rule-Based evaluation (reproduces docs/triage_evaluation.md with gemini-2.5-flash)
 set -a && source .env && set +a
-mvn compile exec:java -Dexec.mainClass=com.ordersync.eval.TriageEvaluationHarness
+GEMINI_MODEL=gemini-2.5-flash mvn compile exec:java -Dexec.mainClass=com.ordersync.eval.TriageEvaluationHarness
 
 # 4. Complete end-to-end demo (sync -> 503/429 recovery -> pre-commit crash replay -> /runs/{id} -> AI vs Rule + timeout)
 mvn compile exec:java -Dexec.mainClass=com.ordersync.FinalDemoMain
@@ -191,4 +191,4 @@ mvn compile exec:java -Dexec.mainClass=com.ordersync.OpsDashboardMain
 - [x] **Phase 1 — Connector Core**: Local fixture API, isolated HTTP transport (`OrdersHttpClient`), Jackson record parser (`OrderParser`), `SyncCoordinator` deduplication, and 19 JUnit 5 tests.
 - [x] **Phase 2 — Snowflake SQL Pipeline & Status API**: SQL landing/quarantine/merge (`JdbcWarehouseLoader` supporting H2 & Snowflake JDBC), commit-before-checkpoint replay safety, read-only `GET /runs/{runId}` endpoint, and 9 JUnit 5 tests.
 - [x] **Phase 3 — Performance & AI Incident Triage**: Live Snowflake per-row vs. batched benchmark (`21.74x` landing speedup) + regression test, PII-masked Gemini AI triage with anti-hallucination validator & deterministic fallback, and 12 JUnit 5 tests.
-- [x] **Phase 4 — Evaluation, Ops Dashboard & Architecture Notes**: 10-labeled-failure live Gemini vs. rule-based evaluation (`10/10`), unsupported diagnosis case study, read-only Ops Dashboard (`GET /`), one-command end-to-end demo (`scripts/run_demo.sh`), HLD diagrams, interview prep notes, and 3 JUnit 5 tests (43 total).
+- [x] **Phase 4 — Evaluation, Ops Dashboard & Architecture Notes**: 10-labeled-failure live Gemini (`gemini-2.5-flash`) vs. rule-based evaluation (`10/10`), unsupported diagnosis case study, read-only Ops Dashboard (`GET /`), one-command end-to-end demo (`scripts/run_demo.sh`), HLD diagrams, interview prep notes, and pagination edge-case coverage (47 tests total).

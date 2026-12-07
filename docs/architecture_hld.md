@@ -32,7 +32,7 @@ flowchart LR
     subgraph Triage["Observability & AI Incident Triage"]
         REST["RunStatusServer\n(Read-Only REST: GET /runs/{runId}\n+ Ops Dashboard at GET /)"]
         MASK["TriagePayloadBuilder & PiiMasker\n(Structured Metadata + Max 5 Masked Samples)"]
-        GEMINI["GeminiTriageClient\n(Interactions REST API:\ngemini-3.8-flash, Strict JSON)"]
+        GEMINI["GeminiTriageClient\n(Interactions REST API:\ngemini-2.5-flash, Strict JSON)"]
         VALID{"TriageValidator\n(Schema, PII, Grounding,\nContradiction Checks)"}
         RULES["RuleBasedTriageEngine\n(Deterministic Baseline & Fallback)"]
         OPS["Ops Engineer / Browser\n(Light & Dark Ops Console)"]

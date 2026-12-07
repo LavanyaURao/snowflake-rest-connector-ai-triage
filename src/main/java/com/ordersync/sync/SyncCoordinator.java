@@ -21,10 +21,12 @@ import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -35,6 +37,7 @@ import java.util.UUID;
 public class SyncCoordinator {
 
     private static final Logger log = LoggerFactory.getLogger(SyncCoordinator.class);
+    private static final int MAX_CONSECUTIVE_EMPTY_PAGES = 10;
 
     private final OrdersTransport transport;
     private final OrderParser parser;
@@ -104,10 +107,13 @@ public class SyncCoordinator {
 
         Map<String, OrderRecord> deduplicatedById = new LinkedHashMap<>();
         List<OrderRecord> missingIdRecords = new ArrayList<>();
+        Set<Integer> visitedPages = new HashSet<>();
+        int consecutiveEmptyPages = 0;
         WatermarkCursor highestCursor = startCursor;
 
         try {
             while (true) {
+                visitedPages.add(pageNumber);
                 HttpPageResponse httpResponse = transport.fetchOrdersPage(pageNumber, pageSize, startCursor);
                 pagesFetched++;
                 totalRetries += httpResponse.retriesUsed();
@@ -115,6 +121,12 @@ public class SyncCoordinator {
                 OrdersPage parsedPage = parser.parsePage(httpResponse.body());
                 List<OrderRecord> pageOrders = parsedPage.orders();
                 rawRecordsFetched += pageOrders.size();
+
+                if (pageOrders.isEmpty()) {
+                    consecutiveEmptyPages++;
+                } else {
+                    consecutiveEmptyPages = 0;
+                }
 
                 for (OrderRecord order : pageOrders) {
                     if (order.orderId() == null || order.orderId().isBlank()) {
@@ -135,10 +147,30 @@ public class SyncCoordinator {
                     }
                 }
 
-                if (!parsedPage.hasMore() || pageOrders.isEmpty()) {
+                if (!parsedPage.hasMore()) {
                     break;
                 }
-                pageNumber = parsedPage.nextPage() != null ? parsedPage.nextPage() : pageNumber + 1;
+
+                Integer nextPage = parsedPage.nextPage();
+                if (nextPage == null || nextPage < 1) {
+                    throw new PaginationException(
+                            "Invalid pagination continuation on page " + pageNumber
+                                    + ": hasMore=true but nextPage=" + nextPage
+                    );
+                }
+                if (visitedPages.contains(nextPage)) {
+                    throw new PaginationException(
+                            "Repeated pagination token detected: page " + pageNumber
+                                    + " returned already-visited nextPage=" + nextPage
+                    );
+                }
+                if (consecutiveEmptyPages >= MAX_CONSECUTIVE_EMPTY_PAGES) {
+                    throw new PaginationException(
+                            "Pagination aborted after " + consecutiveEmptyPages
+                                    + " consecutive empty pages (last page=" + pageNumber + ")"
+                    );
+                }
+                pageNumber = nextPage;
             }
 
             extractDurationMs = (System.nanoTime() - extractStartNanos) / 1_000_000L;
@@ -244,6 +276,9 @@ public class SyncCoordinator {
         }
         if (ex instanceof OrderParseException) {
             return new ErrorClassification("PARSE", "MALFORMED_PAYLOAD");
+        }
+        if (ex instanceof PaginationException) {
+            return new ErrorClassification("EXTRACT_PAGINATION", "INVALID_PAGINATION_TOKEN");
         }
         if (ex instanceof WarehouseLoadException) {
             return new ErrorClassification("WAREHOUSE_LOAD", "SQL_COMMIT_ERROR");

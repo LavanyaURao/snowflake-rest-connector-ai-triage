@@ -102,6 +102,22 @@ public class RuleBasedTriageEngine {
             );
         }
 
+        // 5b. Invalid or repeated pagination continuation token
+        if ("EXTRACT_PAGINATION".equals(stage) || "INVALID_PAGINATION_TOKEN".equals(code)) {
+            return new TriageReport(
+                    "Orders API pagination aborted due to a repeated or invalid continuation page token; checkpoint was not advanced.",
+                    List.of(
+                            "runId=" + input.runId() + " failed at stage=EXTRACT_PAGINATION with errorCode=" + code,
+                            "pagesFetched=" + input.pagesFetched() + ", rowsAccepted=0 (aborted before warehouse load)",
+                            "errorMessage=" + safeMsg(input.sanitizedErrorMessage())
+                    ),
+                    "Inspect the Orders API pagination response around page " + Math.max(1, input.pagesFetched())
+                            + " for duplicate or missing nextPage tokens, then replay once fixed.",
+                    source,
+                    fallbackReason
+            );
+        }
+
         // 6. Non-retryable client error (400 / 404)
         if ("EXTRACT_CLIENT".equals(stage)) {
             return new TriageReport(

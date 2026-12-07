@@ -54,7 +54,7 @@ flowchart LR
    - Accidental secrets in error messages (`Basic ...`, `Bearer ...`, `password=...`) are replaced with `[REDACTED]`.
    - Validation examples are capped to at most **5 masked rows**.
 3. **Structured JSON Output (`GeminiTriageClient`)**
-   - Calls the modern Gemini Interactions REST API (`POST /v1beta/interactions`, `Api-Revision: 2026-05-20`, `gemini-3.8-flash`) with a strict `response_format` JSON schema (`failure`, `evidence[]`, `nextCheck`) and a bounded `requestTimeout`.
+   - Calls the Gemini Interactions REST API (`POST /v1beta/interactions`, `Api-Revision: 2026-05-20`, default `gemini-2.5-flash`, configurable via `GEMINI_MODEL`) with a strict `response_format` JSON schema (`failure`, `evidence[]`, `nextCheck`) and a bounded `requestTimeout`.
 4. **Anti-Hallucination Validation (`TriageValidator`)**
    - Checks required fields and length bounds.
    - Rejects any unmasked email PII accidentally emitted by the model.

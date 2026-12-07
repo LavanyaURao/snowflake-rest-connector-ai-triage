@@ -1,6 +1,7 @@
 # AI vs. Rule-Based Incident Triage Evaluation (10 Labeled Failures)
 
-**Evaluation Mode:** Live Gemini API (`gemini-2.5-flash`) vs. Deterministic Rule-Based Baseline
+**Evaluation Mode:** Live Gemini API (`gemini-2.5-flash`) vs. Deterministic Rule-Based Baseline  
+**Reproduce Exact Run:** `GEMINI_MODEL=gemini-2.5-flash mvn compile exec:java -Dexec.mainClass=com.ordersync.eval.TriageEvaluationHarness` (matches `GEMINI_MODEL` in `.env.example` and `GeminiTriageClient.DEFAULT_MODEL`; note that Free Tier keys can hit temporary 503/429 spikes on newer models, which transparently trigger `RULE_BASED_FALLBACK`)
 
 ## 1. Summary Scorecard
 
